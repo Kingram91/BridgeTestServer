@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bridge Test Application</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .status.info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        
+        .log-container {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 10px;
+            max-height: 400px;
+            overflow-y: auto;
+            background-color: #f8f9fa;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        
+        .log-entry {
+            margin: 2px 0;
+            padding: 2px 0;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .log-debug { color: #6c757d; }
+        .log-info { color: #007bff; }
+        .log-warn { color: #fd7e14; }
+        .log-error { color: #dc3545; }
+        .log-success { color: #28a745; }
+        
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        
+        button:hover {
+            background-color: #0056b3;
+        }
+        
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        
+        .controls {
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .network-info {
+            background-color: #e7f3ff;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌉 JavaScript Bridge Test Application</h1>
+        
+        <div class="network-info">
+            <strong>🌐 Access this page from Android:</strong><br>
+            Check your Windows IP address and visit: <code>http://YOUR_IP:5000</code>
+        </div>
+        
+        <div id="status" class="status info">
+            Initializing...
+        </div>
+        
+        <div class="controls">
+            <button onclick="installBridge()">Install Bridge</button>
+            <button onclick="triggerManualLoad()">Manual Trigger</button>
+            <button onclick="sendMemberData()">Send MEMBER_DATA</button>
+            <button onclick="clearLog()">Clear Log</button>
+            <button onclick="resetBridge()">Reset Bridge</button>
+            <button onclick="showNetworkInfo()">Show Network Info</button>
+        </div>
+        
+        <div style="margin: 10px 0; padding: 10px; background-color: #f8f9fa; border-radius: 4px;">
+            <label for="policyNumber"><strong>Test Policy Number:</strong></label>
+            <input type="text" id="policyNumber" value="12345678" style="margin-left: 10px; padding: 5px;">
+            <button onclick="sendMemberDataEmpty()" style="margin-left: 10px; padding: 5px 10px; font-size: 12px;">No Policy (Member Lookup)</button>
+        </div>
+        
+        <h3>📋 Log Output</h3>
+        <div id="log" class="log-container">
+            <div class="log-entry log-info">[Test] Test application started</div>
+        </div>
+        
+        <h3>📊 Bridge Status</h3>
+        <div id="bridgeInfo">
+            <p><strong>Bridge Installed:</strong> <span id="bridgeInstalled">No</span></p>
+            <p><strong>APP_LOADED Sent:</strong> <span id="appLoadedSent">No</span></p>
+            <p><strong>AndroidApp Available:</strong> <span id="androidAppAvailable">No</span></p>
+            <p><strong>Document State:</strong> <span id="documentState">loading</span></p>
+        </div>
+    </div>
+
+    <script>
+        // Mock AndroidApp interface for testing (matching documentation)
+        window.AndroidHandler = {
+            handleMessage: function(data) {
+                logMessage('success', '[AndroidHandler] Received message: ' + data);
+                updateStatus('success', '✅ Message successfully sent to Android!');
+                
+                // Parse and display the payload nicely
+                try {
+                    const jsonData = JSON.parse(data);
+                    logMessage('info', '[AndroidHandler] Parsed message: ' + JSON.stringify(jsonData, null, 2));
+                } catch (e) {
+                    logMessage('warn', '[AndroidHandler] Could not parse message as JSON');
+                }
+            }
+        };
+
+        // Add postMessage listener for MEMBER_DATA (as per documentation)
+        window.addEventListener('message', function(event) {
+            logMessage('info', '[PostMessage] Received: ' + JSON.stringify(event.data));
+            
+            if (event.data && event.data.type === 'MEMBER_DATA') {
+                logMessage('success', '[PostMessage] MEMBER_DATA received with PolicyNumber: ' + event.data.PolicyNumber);
+                updateStatus('success', '📋 MEMBER_DATA received! PolicyNumber: ' + event.data.PolicyNumber);
+                
+                // Here you would normally process the member data
+                // For testing, we'll just log it
+                logMessage('info', '[App] Processing member data for policy: ' + event.data.PolicyNumber);
+            }
+        });
+
+        // Enhanced logging system
+        function logMessage(type, message) {
+            const log = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            log.appendChild(entry);
+            log.scrollTop = log.scrollHeight;
+            
+            // Also log to console with original styling
+            console[type === 'success' ? 'log' : type](message);
+        }
+
+        function updateStatus(type, message) {
+            const status = document.getElementById('status');
+            status.className = `status ${type}`;
+            status.textContent = message;
+        }
+
+        function updateBridgeInfo() {
+            document.getElementById('bridgeInstalled').textContent = window.__bridgeInstalled ? 'Yes' : 'No';
+            document.getElementById('appLoadedSent').textContent = window.__appLoadedSent ? 'Yes' : 'No';
+            document.getElementById('androidAppAvailable').textContent = window.AndroidHandler ? 'Yes' : 'No';
+            document.getElementById('documentState').textContent = document.readyState;
+        }
+        
+        // MEMBER_DATA testing functions (simulating Android sending data to webpage)
+        function sendMemberData() {
+            const policyNumber = document.getElementById('policyNumber').value.trim();
+            
+            if (!policyNumber) {
+                logMessage('warn', '[Test] No policy number provided');
+                updateStatus('error', '⚠️ Please enter a policy number');
+                return;
+            }
+            
+            logMessage('info', '[Test] Simulating Android sending MEMBER_DATA with policy: ' + policyNumber);
+            
+            // Simulate Android calling evaluateJavascript with postMessage
+            const memberData = {
+                type: 'MEMBER_DATA',
+                PolicyNumber: parseInt(policyNumber)
+            };
+            
+            // This simulates what Android would do: webView.evaluateJavascript("window.postMessage(...)", null)
+            window.postMessage(memberData, '*');
+        }
+        
+        function sendMemberDataEmpty() {
+            logMessage('info', '[Test] Simulating Android with NO policy number (triggers member lookup)');
+            
+            // When no policy is provided, the user lands on member lookup page
+            // This simulates the scenario mentioned in documentation
+            const memberData = {
+                type: 'MEMBER_DATA',
+                PolicyNumber: null // No policy triggers member lookup
+            };
+            
+            window.postMessage(memberData, '*');
+            
+            logMessage('warn', '[Test] No policy number → Customer will see member lookup page');
+            updateStatus('info', '🔍 Member lookup mode - customer will search for benefits');
+        }
+
+        function showNetworkInfo() {
+            const info = {
+                userAgent: navigator.userAgent,
+                currentUrl: window.location.href,
+                timestamp: new Date().toISOString(),
+                screenSize: `${window.screen.width}x${window.screen.height}`,
+                viewportSize: `${window.innerWidth}x${window.innerHeight}`
+            };
+            
+            logMessage('info', '[Network] Current environment: ' + JSON.stringify(info, null, 2));
+        }
+
+        // Override console methods to capture bridge logs
+        const originalConsole = {
+            debug: console.debug,
+            log: console.log,
+            warn: console.warn,
+            error: console.error
+        };
+
+        console.debug = function(...args) {
+            originalConsole.debug(...args);
+            if (args[0] && args[0].includes('[Bridge]')) {
+                logMessage('debug', args.join(' '));
+                updateBridgeInfo();
+            }
+        };
+
+        console.warn = function(...args) {
+            originalConsole.warn(...args);
+            if (args[0] && args[0].includes('[Bridge]')) {
+                logMessage('warn', args.join(' '));
+                updateBridgeInfo();
+            }
+        };
+
+        console.error = function(...args) {
+            originalConsole.error(...args);
+            if (args[0] && args[0].includes('[Bridge]')) {
+                logMessage('error', args.join(' '));
+                updateBridgeInfo();
+            }
+        };
+
+        console.log = function(...args) {
+            originalConsole.log(...args);
+            if (args[0] && args[0].includes('[Bridge]')) {
+                logMessage('info', args.join(' '));
+                updateBridgeInfo();
+            }
+        };
+
+        // Updated bridge code (matching Roadside documentation format)
+        const bridgeCode = `(function () {
+            console.debug('[Bridge] Installing Roadside bridge v4...');
+            
+            // Check if already installed
+            if (window.__bridgeInstalled) {
+                console.warn('[Bridge] Already installed');
+                return;
+            }
+            
+            // Check for AndroidHandler (as per documentation)
+            if (window.AndroidHandler) {
+                console.debug('[Bridge] Found AndroidHandler interface');
+            } else {
+                console.error('[Bridge] AndroidHandler interface NOT found!');
+                return;
+            }
+            
+            // Function to send APP_LOADED (matching documentation format)
+            const sendAppLoaded = function(source) {
+                if (window.__appLoadedSent) {
+                    console.debug('[Bridge] APP_LOADED already sent, skipping');
+                    return;
+                }
+                
+                console.debug('[Bridge] 🎯 Sending APP_LOADED from: ' + source);
+                
+                try {
+                    // Format matching documentation: {type: 'APP_LOADED', message: {ready}}
+                    const message = {
+                        type: 'APP_LOADED',
+                        message: { ready: true },
+                        timestamp: Date.now(),
+                        source: source
+                    };
+                    
+                    const payload = JSON.stringify(message);
+                    window.AndroidHandler.handleMessage(payload);
+                    window.__appLoadedSent = true;
+                    console.debug('[Bridge] ✅ APP_LOADED sent successfully!');
+                } catch (e) {
+                    console.error('[Bridge] ❌ Failed to send APP_LOADED:', e);
+                }
+            };
+            
+            // Simple approach: wait for document ready then send after delay
+            const checkAndSend = function() {
+                // Check if document is ready
+                if (document.readyState === 'complete') {
+                    console.debug('[Bridge] Document is ready, waiting 2 seconds for app initialization...');
+                    
+                    // Wait 2 seconds after document ready for the app to fully initialize
+                    setTimeout(function() {
+                        console.debug('[Bridge] Delay complete, app should be ready');
+                        sendAppLoaded('document_ready_timeout');
+                    }, 2000);
+                    
+                    return true;
+                }
+                return false;
+            };
+            
+            // If document is already ready, check immediately
+            if (document.readyState === 'complete') {
+                checkAndSend();
+            } else {
+                // Otherwise wait for it
+                document.addEventListener('DOMContentLoaded', function() {
+                    console.debug('[Bridge] DOMContentLoaded fired');
+                    checkAndSend();
+                });
+                
+                // Also check on window load as backup
+                window.addEventListener('load', function() {
+                    console.debug('[Bridge] Window load fired');
+                    checkAndSend();
+                });
+            }
+            
+            // Also provide manual trigger for testing
+            window.triggerAppLoaded = function() {
+                console.debug('[Bridge] Manual trigger called');
+                sendAppLoaded('manual_trigger');
+                return 'Manual trigger executed';
+            };
+            
+            // Mark as installed
+            window.__bridgeInstalled = true;
+            
+            console.debug('[Bridge] Roadside bridge v4 installed successfully');
+        })();`;
+
+        // Control functions
+        function installBridge() {
+            logMessage('info', '[Test] Installing bridge...');
+            updateStatus('info', '🔧 Installing bridge...');
+            
+            try {
+                eval(bridgeCode);
+                setTimeout(updateBridgeInfo, 100); // Update info after bridge processes
+            } catch (e) {
+                logMessage('error', '[Test] Failed to install bridge: ' + e.message);
+                updateStatus('error', '❌ Bridge installation failed!');
+            }
+        }
+
+        function triggerManualLoad() {
+            logMessage('info', '[Test] Triggering manual load...');
+            
+            if (window.triggerAppLoaded) {
+                const result = window.triggerAppLoaded();
+                logMessage('info', '[Test] Manual trigger result: ' + result);
+            } else {
+                logMessage('warn', '[Test] Bridge not installed or triggerAppLoaded not available');
+                updateStatus('error', '⚠️ Bridge not installed!');
+            }
+        }
+
+        function simulateAppReady() {
+            logMessage('info', '[Test] Simulating app ready state...');
+            
+            // Add some content to simulate an app being ready
+            const dummyDiv = document.createElement('div');
+            dummyDiv.id = 'simulated-app-content';
+            dummyDiv.style.display = 'none';
+            document.body.appendChild(dummyDiv);
+            
+            logMessage('info', '[Test] App content simulated');
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '<div class="log-entry log-info">[Test] Log cleared</div>';
+        }
+
+        function resetBridge() {
+            logMessage('info', '[Test] Resetting bridge state...');
+            
+            window.__bridgeInstalled = false;
+            window.__appLoadedSent = false;
+            
+            if (window.triggerAppLoaded) {
+                delete window.triggerAppLoaded;
+            }
+            
+            updateBridgeInfo();
+            updateStatus('info', '🔄 Bridge reset - ready to install');
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            logMessage('info', '[Test] DOM ready');
+            updateBridgeInfo();
+            updateStatus('info', '📱 Ready to test bridge functionality');
+            
+            // Update document state periodically
+            setInterval(updateBridgeInfo, 1000);
+        });
+
+        window.addEventListener('load', function() {
+            logMessage('info', '[Test] Window loaded');
+            updateBridgeInfo();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+@BridgeTestServer_HostAddress = http://localhost:5201
+
+GET {{BridgeTestServer_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
